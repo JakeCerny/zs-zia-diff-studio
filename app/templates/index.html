@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZS-Config ZIA Diff &amp; Remediation Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; }
+    .diff-pre { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+    .modal-backdrop { background-color: rgba(15, 23, 42, 0.65); }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="bg-[#002b5c] text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-lg bg-sky-500 flex items-center justify-center font-bold text-lg shadow-inner">
+          ZS
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xl font-bold tracking-tight">ZS-Config ZIA Diff &amp; Remediation Studio</h1>
+            <span id="modeBadge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-400 text-slate-900">
+              DEMO SANDBOX
+            </span>
+          </div>
+          <p class="text-xs text-sky-200">
+            Deterministic ID-Normalized Configuration Comparison &amp; Topological DAG Sync (mpreissner/zs-config extension)
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <button onclick="openConnectionModal()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold border border-slate-600 transition flex items-center gap-1.5">
+          <span>🔐 Tenant Connections</span>
+        </button>
+        <button onclick="runComparison(false, false)" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold shadow transition flex items-center gap-1.5">
+          <span>🔄 Compare Live Tenants</span>
+        </button>
+        <button onclick="runComparison(true, true)" class="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold shadow transition flex items-center gap-1.5" title="Reset and load built-in realistic ZIA Demo Sandbox">
+          <span>🧪 Reset Demo Sandbox</span>
+        </button>
+        <div class="relative inline-flex rounded-lg shadow-sm">
+          <a href="/api/export/html" target="_blank" class="px-3 py-2 rounded-l-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold border-r border-emerald-700">
+            ⬇ HTML
+          </a>
+          <a href="/api/export/csv" target="_blank" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold border-r border-emerald-700">
+            ⬇ CSV
+          </a>
+          <a href="/api/export/pdf" target="_blank" class="px-3 py-2 rounded-r-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">
+            ⬇ PDF
+          </a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="max-w-7xl w-full mx-auto px-6 py-6 flex-1 space-y-6">
+
+    <!-- TENANT BANNER & KPI SUMMARY CARDS -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3 text-sm">
+        <span class="px-3 py-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900 font-semibold">
+          Source (Golden): <span id="tenantALabel" class="font-bold">Loading...</span>
+        </span>
+        <span class="text-slate-400 font-bold text-lg">&rarr;</span>
+        <span class="px-3 py-1 rounded-md bg-indigo-50 border border-indigo-200 text-indigo-900 font-semibold">
+          Target (Remediate): <span id="tenantBLabel" class="font-bold">Loading...</span>
+        </span>
+      </div>
+      <div class="text-xs text-slate-500">
+        Last Compared: <span id="generatedAtLabel" class="font-medium text-slate-700">-</span>
+      </div>
+    </div>
+
+    <!-- SUMMARY METRIC CARDS -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <button onclick="setStatusFilter('ALL')" class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 text-left hover:border-sky-400 transition">
+        <div class="text-xs font-semibold uppercase text-slate-500">Total Objects Evaluated</div>
+        <div id="kpiTotal" class="text-2xl font-extrabold text-slate-800 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Click to view all</div>
+      </button>
+
+      <button onclick="setStatusFilter('MISSING_IN_TARGET')" class="bg-white p-4 rounded-xl shadow-sm border border-emerald-200 text-left hover:border-emerald-500 transition">
+        <div class="text-xs font-semibold uppercase text-emerald-700">Missing in Target (Add)</div>
+        <div id="kpiMissing" class="text-2xl font-extrabold text-emerald-600 mt-1">0</div>
+        <div class="text-[11px] text-emerald-600 mt-0.5">Action: POST to Tenant B</div>
+      </button>
+
+      <button onclick="setStatusFilter('MODIFIED')" class="bg-white p-4 rounded-xl shadow-sm border border-amber-200 text-left hover:border-amber-500 transition">
+        <div class="text-xs font-semibold uppercase text-amber-700">Modified (Drift)</div>
+        <div id="kpiModified" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+        <div class="text-[11px] text-amber-600 mt-0.5">Action: PUT in Tenant B</div>
+      </button>
+
+      <button onclick="setStatusFilter('EXTRA_IN_TARGET')" class="bg-white p-4 rounded-xl shadow-sm border border-rose-200 text-left hover:border-rose-500 transition">
+        <div class="text-xs font-semibold uppercase text-rose-700">Extra in Target (Remove)</div>
+        <div id="kpiExtra" class="text-2xl font-extrabold text-rose-600 mt-1">0</div>
+        <div class="text-[11px] text-rose-600 mt-0.5">Action: DELETE from Tenant B</div>
+      </button>
+
+      <button onclick="setStatusFilter('UNCHANGED')" class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 text-left hover:border-slate-400 transition">
+        <div class="text-xs font-semibold uppercase text-slate-500">Unchanged (In Sync)</div>
+        <div id="kpiUnchanged" class="text-2xl font-extrabold text-slate-600 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">ID-Normalized Match</div>
+      </button>
+    </div>
+
+    <!-- FILTER & SELECTIVE REMEDIATION CONTROL BAR -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <!-- Category Tabs -->
+        <div class="flex flex-wrap items-center gap-1.5" id="categoryTabs">
+          <button onclick="setCategoryFilter('ALL')" data-cat="ALL" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white">
+            All Categories
+          </button>
+          <button onclick="setCategoryFilter('Locations')" data-cat="Locations" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Locations
+          </button>
+          <button onclick="setCategoryFilter('URL Lists')" data-cat="URL Lists" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            URL Categories
+          </button>
+          <button onclick="setCategoryFilter('DLP')" data-cat="DLP" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            DLP Objects
+          </button>
+          <button onclick="setCategoryFilter('Firewall Objects')" data-cat="Firewall Objects" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Firewall Objects
+          </button>
+          <button onclick="setCategoryFilter('Rules')" data-cat="Rules" class="cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Policy Rules
+          </button>
+        </div>
+
+        <!-- Status Filter & Search -->
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="statusSelect" onchange="setStatusFilter(this.value)" class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-medium">
+            <option value="ALL">Status: All Items</option>
+            <option value="DRIFT_ONLY">Status: All Drift (Missing + Modified + Extra)</option>
+            <option value="MISSING_IN_TARGET">Status: Missing in Target (Add)</option>
+            <option value="MODIFIED">Status: Modified (Update)</option>
+            <option value="EXTRA_IN_TARGET">Status: Extra in Target (Remove)</option>
+            <option value="UNCHANGED">Status: Unchanged (In Sync)</option>
+          </select>
+          <input
+            id="searchInput"
+            type="text"
+            oninput="renderTable()"
+            placeholder="Search object or rule name..."
+            class="text-xs border border-slate-300 rounded-lg px-3 py-1.5 w-56 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          />
+        </div>
+      </div>
+
+      <!-- Bulk Selection & Pre-Flight Action Bar -->
+      <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-600">Quick Select:</span>
+          <button onclick="bulkSelect('MISSING_IN_TARGET')" class="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-medium">
+            + All Missing
+          </button>
+          <button onclick="bulkSelect('MODIFIED')" class="px-2.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-medium">
+            + All Modified
+          </button>
+          <button onclick="bulkSelect('EXTRA_IN_TARGET')" class="px-2.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-medium">
+            + All Extra (Delete)
+          </button>
+          <button onclick="bulkSelect('ALL_DRIFT')" class="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-medium">
+            ✓ Select All Drift
+          </button>
+          <button onclick="bulkSelect('NONE')" class="px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium">
+            Clear Selection
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-semibold text-slate-600">
+            Selected for Remediation: <strong id="selectedCountBadge" class="text-sky-700">0</strong> items
+          </span>
+          <button
+            onclick="openPreflightModal()"
+            id="btnPreflight"
+            class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-slate-300 text-white text-xs font-bold shadow transition"
+          >
+            🚀 Dry-Run Pre-Flight &amp; Remediate Selected
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMPARISON MATRIX TABLE -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold uppercase text-slate-600">
+              <th class="py-3 px-4 w-10 text-center">Sync</th>
+              <th class="py-3 px-3 w-20">DAG Tier</th>
+              <th class="py-3 px-3">Category / Resource</th>
+              <th class="py-3 px-3">Object / Rule Name</th>
+              <th class="py-3 px-3">Diff Status</th>
+              <th class="py-3 px-3">Recommended Action</th>
+              <th class="py-3 px-3">Order / Rank</th>
+              <th class="py-3 px-4 text-right">Inspect Diff</th>
+            </tr>
+          </thead>
+          <tbody id="diffTableBody" class="divide-y divide-slate-200 text-xs">
+            <!-- Populated dynamically by JavaScript -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: TENANT CONNECTION MANAGER (OneAPI + Legacy ZIA Toggle)       -->
+  <!-- ===================================================================== -->
+  <div id="connectionModal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-4xl w-full overflow-hidden">
+      <div class="bg-[#002b5c] text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">🔐 Tenant Connection Manager (FIPS Fernet Encrypted SQLite Store)</h2>
+          <p class="text-xs text-sky-200">Configure Zscaler OneAPI (ZIdentity OAuth2) or Legacy ZIA API credentials for Tenant A &amp; Tenant B.</p>
+        </div>
+        <button onclick="closeConnectionModal()" class="text-sky-200 hover:text-white text-xl font-bold">&times;</button>
+      </div>
+
+      <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-6 max-h-[80vh] overflow-y-auto">
+        <!-- TENANT A FORM -->
+        <div class="border border-slate-200 rounded-xl p-4 bg-slate-50 space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+            <span class="font-bold text-sm text-sky-900">Tenant A (Source / Golden Reference)</span>
+            <label class="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+              <input type="checkbox" id="a_use_mock_demo" class="rounded" />
+              Demo Sandbox
+            </label>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700">Tenant Display Name</label>
+            <input id="a_tenant_name" type="text" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="Production-Golden-ZIA" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700">Authentication Architecture</label>
+            <select id="a_auth_mode" onchange="toggleAuthFields('a')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white">
+              <option value="oneapi">Zscaler OneAPI (ZIdentity OAuth2 Client Credentials)</option>
+              <option value="legacy">Legacy ZIA API (Username / Password / API Key)</option>
+            </select>
+          </div>
+          <!-- OneAPI Fields -->
+          <div id="a_oneapi_fields" class="space-y-2">
+            <div>
+              <label class="block text-xs text-slate-600">OneAPI Client ID</label>
+              <input id="a_client_id" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600">OneAPI Client Secret</label>
+              <input id="a_client_secret" type="password" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="Leave blank to keep stored secret" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-600">Vanity Domain</label>
+                <input id="a_vanity_domain" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="acme" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600">Cloud Environment</label>
+                <input id="a_cloud" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" value="production" />
+              </div>
+            </div>
+          </div>
+          <!-- Legacy ZIA Fields -->
+          <div id="a_legacy_fields" class="space-y-2 hidden">
+            <div>
+              <label class="block text-xs text-slate-600">ZIA Admin Username</label>
+              <input id="a_username" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="admin@zscalerbeta.net" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600">ZIA Admin Password</label>
+              <input id="a_password" type="password" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-600">ZIA API Key</label>
+                <input id="a_api_key" type="password" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600">ZIA Cloud (e.g. zscaler, zscloud)</label>
+                <input id="a_legacy_cloud" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" value="zscaler" />
+              </div>
+            </div>
+          </div>
+          <div class="pt-2 flex items-center justify-between">
+            <button onclick="saveTenantConfig('TENANT_A', 'a')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+              💾 Save &amp; Test Tenant A
+            </button>
+            <span id="a_status_msg" class="text-[11px] font-medium text-slate-600"></span>
+          </div>
+        </div>
+
+        <!-- TENANT B FORM -->
+        <div class="border border-slate-200 rounded-xl p-4 bg-slate-50 space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-200 pb-2">
+            <span class="font-bold text-sm text-indigo-900">Tenant B (Target / Remediation Tenant)</span>
+            <label class="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+              <input type="checkbox" id="b_use_mock_demo" class="rounded" />
+              Demo Sandbox
+            </label>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700">Tenant Display Name</label>
+            <input id="b_tenant_name" type="text" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="DR-Target-ZIA" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700">Authentication Architecture</label>
+            <select id="b_auth_mode" onchange="toggleAuthFields('b')" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white">
+              <option value="oneapi">Zscaler OneAPI (ZIdentity OAuth2 Client Credentials)</option>
+              <option value="legacy">Legacy ZIA API (Username / Password / API Key)</option>
+            </select>
+          </div>
+          <!-- OneAPI Fields -->
+          <div id="b_oneapi_fields" class="space-y-2">
+            <div>
+              <label class="block text-xs text-slate-600">OneAPI Client ID</label>
+              <input id="b_client_id" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600">OneAPI Client Secret</label>
+              <input id="b_client_secret" type="password" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="Leave blank to keep stored secret" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-600">Vanity Domain</label>
+                <input id="b_vanity_domain" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="acme-dr" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600">Cloud Environment</label>
+                <input id="b_cloud" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" value="production" />
+              </div>
+            </div>
+          </div>
+          <!-- Legacy ZIA Fields -->
+          <div id="b_legacy_fields" class="space-y-2 hidden">
+            <div>
+              <label class="block text-xs text-slate-600">ZIA Admin Username</label>
+              <input id="b_username" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" placeholder="admin@zscloud.net" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600">ZIA Admin Password</label>
+              <input id="b_password" type="password" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs text-slate-600">ZIA API Key</label>
+                <input id="b_api_key" type="password" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-600">ZIA Cloud (e.g. zscaler, zscloud)</label>
+                <input id="b_legacy_cloud" type="text" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs" value="zscloud" />
+              </div>
+            </div>
+          </div>
+          <div class="pt-2 flex items-center justify-between">
+            <button onclick="saveTenantConfig('TENANT_B', 'b')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
+              💾 Save &amp; Test Tenant B
+            </button>
+            <span id="b_status_msg" class="text-[11px] font-medium text-slate-600"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-100 px-6 py-3 flex justify-end gap-2">
+        <button onclick="closeConnectionModal()" class="px-4 py-1.5 rounded-lg bg-slate-700 text-white text-xs font-semibold">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: DRY-RUN PRE-FLIGHT CHECK & TOPOLOGICAL REMEDIATION EXECUTOR  -->
+  <!-- ===================================================================== -->
+  <div id="preflightModal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-4xl w-full overflow-hidden flex flex-col max-h-[88vh]">
+      <div class="bg-[#002b5c] text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold">🚀 Topological DAG Pre-Flight Check &amp; Remediation Plan</h2>
+          <p class="text-xs text-sky-200">Validates Tier 1 &rarr; Tier 2 &rarr; Tier 3 execution order, SCIM Identity mappings, and Rule Order/Rank preservation.</p>
+        </div>
+        <button onclick="closePreflightModal()" class="text-sky-200 hover:text-white text-xl font-bold">&times;</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 flex-1 text-xs">
+        <!-- SCIM Missing Identity Handling Policy -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-slate-800">SCIM Identity Dependency Policy (Users / Groups / Departments)</div>
+            <div class="text-slate-500">Choose how to handle rules referencing a User/Group that has not been provisioned via SCIM in Tenant B:</div>
+          </div>
+          <select id="identityPolicySelect" onchange="openPreflightModal()" class="border border-slate-300 rounded-lg px-3 py-1.5 bg-white font-semibold">
+            <option value="omit_reference">Omit Missing SCIM Reference &amp; Create Rule</option>
+            <option value="skip_rule">Skip Creating/Updating Rule Entirely</option>
+          </select>
+        </div>
+
+        <!-- Dynamic Warnings Box -->
+        <div id="preflightWarningsBox" class="space-y-2"></div>
+
+        <!-- Execution Plan Table -->
+        <div>
+          <h3 class="font-bold text-slate-700 mb-2 uppercase text-[11px]">Planned Topological Execution Sequence</h3>
+          <div class="border border-slate-200 rounded-lg overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+                  <th class="py-2 px-3">Step</th>
+                  <th class="py-2 px-3">DAG Phase</th>
+                  <th class="py-2 px-3">Resource</th>
+                  <th class="py-2 px-3">Object / Rule Name</th>
+                  <th class="py-2 px-3">Operation</th>
+                  <th class="py-2 px-3">Order / Rank</th>
+                </tr>
+              </thead>
+              <tbody id="preflightPlanBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Execution Audit Log Output (Shown after clicking Execute) -->
+        <div id="executionResultSection" class="hidden space-y-2 pt-3 border-t border-slate-200">
+          <h3 class="font-bold text-emerald-800 uppercase text-[11px]">✅ Live Execution &amp; Activation Audit Log</h3>
+          <div class="border border-emerald-200 rounded-lg overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-emerald-50 border-b border-emerald-200 text-[11px] font-bold text-emerald-900">
+                  <th class="py-2 px-3">Tier</th>
+                  <th class="py-2 px-3">Resource</th>
+                  <th class="py-2 px-3">Object / Rule</th>
+                  <th class="py-2 px-3">Action</th>
+                  <th class="py-2 px-3">Status</th>
+                  <th class="py-2 px-3">Details</th>
+                </tr>
+              </thead>
+              <tbody id="executionLogBody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-100 px-6 py-3 flex items-center justify-between">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <input type="checkbox" id="autoActivateCheckbox" checked class="rounded" />
+          Execute Tier 4 ZIA Activation (/status/activate) upon completion
+        </label>
+        <div class="flex items-center gap-2">
+          <button onclick="closePreflightModal()" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold">
+            Close
+          </button>
+          <button
+            id="btnExecuteConfirm"
+            onclick="executeRemediation()"
+            class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow"
+          >
+            ⚡ Confirm &amp; Execute Topological Remediation
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    let comparisonData = null;
+    let currentCategoryFilter = "ALL";
+    let currentStatusFilter = "ALL";
+    let selectedDiffIds = new Set();
+    let expandedDiffIds = new Set();
+
+    async function initStudio() {
+      await loadTenantConfigs();
+      const res = await fetch("/api/comparison");
+      comparisonData = await res.json();
+      // Auto-select all drift items on initial load for convenience
+      bulkSelect("ALL_DRIFT");
+      updateDashboardHeader();
+      renderTable();
+    }
+
+    function updateDashboardHeader() {
+      if (!comparisonData) return;
+      document.getElementById("tenantALabel").textContent = comparisonData.tenant_a_name;
+      document.getElementById("tenantBLabel").textContent = comparisonData.tenant_b_name;
+      document.getElementById("generatedAtLabel").textContent = comparisonData.generated_at;
+
+      const modeBadge = document.getElementById("modeBadge");
+      if (comparisonData.is_demo_mode) {
+        modeBadge.textContent = "DEMO SANDBOX MODE";
+        modeBadge.className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-amber-400 text-slate-900";
+      } else {
+        modeBadge.textContent = "LIVE ZIA API";
+        modeBadge.className = "px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-400 text-slate-900";
+      }
+
+      const s = comparisonData.summary || {};
+      document.getElementById("kpiTotal").textContent = s.total_compared || 0;
+      document.getElementById("kpiMissing").textContent = s.MISSING_IN_TARGET || 0;
+      document.getElementById("kpiModified").textContent = s.MODIFIED || 0;
+      document.getElementById("kpiExtra").textContent = s.EXTRA_IN_TARGET || 0;
+      document.getElementById("kpiUnchanged").textContent = s.UNCHANGED || 0;
+    }
+
+    function setCategoryFilter(cat) {
+      currentCategoryFilter = cat;
+      document.querySelectorAll(".cat-btn").forEach((btn) => {
+        if (btn.getAttribute("data-cat") === cat) {
+          btn.className = "cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-600 text-white";
+        } else {
+          btn.className = "cat-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200";
+        }
+      });
+      renderTable();
+    }
+
+    function setStatusFilter(status) {
+      currentStatusFilter = status;
+      document.getElementById("statusSelect").value = status;
+      renderTable();
+    }
+
+    function bulkSelect(mode) {
+      if (!comparisonData || !comparisonData.items) return;
+      if (mode === "NONE") {
+        selectedDiffIds.clear();
+      } else {
+        comparisonData.items.forEach((item) => {
+          if (item.status === "UNCHANGED") return;
+          if (item.status === "EXTRA_IN_TARGET" && item.is_predefined) return;
+          if (mode === "ALL_DRIFT" || item.status === mode) {
+            selectedDiffIds.add(item.diff_id);
+          }
+        });
+      }
+      updateSelectedCounter();
+      renderTable();
+    }
+
+    function toggleSelection(diffId) {
+      if (selectedDiffIds.has(diffId)) {
+        selectedDiffIds.delete(diffId);
+      } else {
+        selectedDiffIds.add(diffId);
+      }
+      updateSelectedCounter();
+    }
+
+    function updateSelectedCounter() {
+      document.getElementById("selectedCountBadge").textContent = selectedDiffIds.size;
+      document.getElementById("btnPreflight").disabled = selectedDiffIds.size === 0;
+    }
+
+    function toggleExpand(diffId) {
+      if (expandedDiffIds.has(diffId)) {
+        expandedDiffIds.delete(diffId);
+      } else {
+        expandedDiffIds.add(diffId);
+      }
+      renderTable();
+    }
+
+    function statusBadgeHtml(status) {
+      const map = {
+        MISSING_IN_TARGET: "bg-emerald-100 text-emerald-800 border-emerald-300",
+        MODIFIED: "bg-amber-100 text-amber-800 border-amber-300",
+        EXTRA_IN_TARGET: "bg-rose-100 text-rose-800 border-rose-300",
+        UNCHANGED: "bg-slate-100 text-slate-600 border-slate-300",
+      };
+      const cls = map[status] || map.UNCHANGED;
+      return `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${cls}">${status}</span>`;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("diffTableBody");
+      if (!comparisonData || !comparisonData.items) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">No comparison data loaded.</td></tr>`;
+        return;
+      }
+
+      const searchVal = (document.getElementById("searchInput").value || "").toLowerCase().trim();
+      const filtered = comparisonData.items.filter((item) => {
+        if (currentCategoryFilter !== "ALL" && item.category !== currentCategoryFilter) return false;
+        if (currentStatusFilter === "DRIFT_ONLY" && item.status === "UNCHANGED") return false;
+        if (currentStatusFilter !== "ALL" && currentStatusFilter !== "DRIFT_ONLY" && item.status !== currentStatusFilter) return false;
+        if (searchVal) {
+          const hay = `${item.object_name} ${item.resource_label} ${item.category}`.toLowerCase();
+          if (!hay.includes(searchVal)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-8 text-center text-slate-400">No ZIA objects match the current filter criteria.</td></tr>`;
+        return;
+      }
+
+      let htmlRows = "";
+      filtered.forEach((item) => {
+        const isChecked = selectedDiffIds.has(item.diff_id);
+        const isExpanded = expandedDiffIds.has(item.diff_id);
+        const canSelect = item.status !== "UNCHANGED" && !(item.status === "EXTRA_IN_TARGET" && item.is_predefined);
+        const orderInfo = item.ordered
+          ? `Order: <strong>${item.source_order ?? item.target_order ?? "-"}</strong> | Rank: <strong>${item.source_rank ?? 7}</strong>`
+          : `<span class="text-slate-400">N/A</span>`;
+
+        const predefinedPill = item.is_predefined
+          ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 text-[10px] font-semibold">Predefined</span>`
+          : "";
+
+        const warnPill = item.identity_warnings && item.identity_warnings.length > 0
+          ? `<div class="mt-1 text-[11px] text-amber-700 font-medium">⚠️ ${escapeHtml(item.identity_warnings[0])}</div>`
+          : "";
+
+        htmlRows += `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 text-center">
+              ${
+                canSelect
+                  ? `<input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleSelection('${escapeHtml(item.diff_id)}')" class="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 cursor-pointer" />`
+                  : `<span class="text-slate-300">&mdash;</span>`
+              }
+            </td>
+            <td class="py-3 px-3 font-semibold text-slate-600">Tier ${item.tier}</td>
+            <td class="py-3 px-3">
+              <div class="font-semibold text-slate-800">${escapeHtml(item.category)}</div>
+              <div class="text-[11px] text-slate-500">${escapeHtml(item.resource_label)}</div>
+            </td>
+            <td class="py-3 px-3">
+              <div class="font-bold text-slate-900">${escapeHtml(item.object_name)} ${predefinedPill}</div>
+              <div class="text-[11px] text-slate-400">Source ID: ${escapeHtml(item.source_id ?? "None")} | Target ID: ${escapeHtml(item.target_id ?? "None")}</div>
+              ${warnPill}
+            </td>
+            <td class="py-3 px-3">${statusBadgeHtml(item.status)}</td>
+            <td class="py-3 px-3 font-semibold text-slate-700">${escapeHtml(item.recommended_action)}</td>
+            <td class="py-3 px-3">${orderInfo}</td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="toggleExpand('${escapeHtml(item.diff_id)}')" class="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-slate-700 font-medium">
+                ${isExpanded ? "▲ Hide Diff" : `▼ View Diff (${item.field_diffs.length})`}
+              </button>
+            </td>
+          </tr>
+        `;
+
+        if (isExpanded) {
+          let fieldDiffRows = "";
+          if (item.field_diffs && item.field_diffs.length > 0) {
+            item.field_diffs.forEach((fd) => {
+              const srcJson = fd.source_value !== null && fd.source_value !== undefined ? JSON.stringify(fd.source_value, null, 2) : "— (Not Present)";
+              const tgtJson = fd.target_value !== null && fd.target_value !== undefined ? JSON.stringify(fd.target_value, null, 2) : "— (Not Present)";
+              fieldDiffRows += `
+                <tr class="border-b border-slate-200">
+                  <td class="p-2.5 font-bold text-slate-800 bg-slate-50 w-1/5">${escapeHtml(fd.field)}</td>
+                  <td class="p-2.5 bg-emerald-50/60 w-2/5"><pre class="diff-pre text-emerald-950">${escapeHtml(srcJson)}</pre></td>
+                  <td class="p-2.5 bg-rose-50/60 w-2/5"><pre class="diff-pre text-rose-950">${escapeHtml(tgtJson)}</pre></td>
+                </tr>
+              `;
+            });
+          } else {
+            fieldDiffRows = `<tr><td colspan="3" class="p-3 text-center text-slate-500">All normalized fields and foreign-key references match 100%.</td></tr>`;
+          }
+
+          htmlRows += `
+            <tr class="bg-slate-100/70">
+              <td colspan="8" class="p-4">
+                <div class="bg-white rounded-xl border border-slate-300 overflow-hidden shadow-inner">
+                  <div class="bg-slate-800 text-white px-4 py-2 text-xs font-bold flex items-center justify-between">
+                    <span>🔍 Normalized Field-by-Field Comparison (IDs Resolved to Canonical Names)</span>
+                    <span class="text-sky-300">${escapeHtml(item.diff_id)}</span>
+                  </div>
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="bg-slate-100 border-b border-slate-300 text-slate-700 font-bold">
+                        <th class="p-2.5 w-1/5">ZIA Attribute</th>
+                        <th class="p-2.5 w-2/5">Tenant A (Golden Source Value)</th>
+                        <th class="p-2.5 w-2/5">Tenant B (Current Target Value)</th>
+                      </tr>
+                    </thead>
+                    <tbody>${fieldDiffRows}</tbody>
+                  </table>
+                </div>
+              </td>
+            </tr>
+          `;
+        }
+      });
+
+      tbody.innerHTML = htmlRows;
+    }
+
+    async function runComparison(useDemo, resetDemo) {
+      const res = await fetch("/api/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ use_demo_sandbox: useDemo, reset_demo_sandbox: resetDemo }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail || "Comparison failed");
+        return;
+      }
+      comparisonData = await res.json();
+      selectedDiffIds.clear();
+      bulkSelect("ALL_DRIFT");
+      updateDashboardHeader();
+      renderTable();
+    }
+
+    // =========================================================================
+    // CONNECTION MODAL LOGIC
+    // =========================================================================
+    function toggleAuthFields(prefix) {
+      const mode = document.getElementById(`${prefix}_auth_mode`).value;
+      if (mode === "oneapi") {
+        document.getElementById(`${prefix}_oneapi_fields`).classList.remove("hidden");
+        document.getElementById(`${prefix}_legacy_fields`).classList.add("hidden");
+      } else {
+        document.getElementById(`${prefix}_oneapi_fields`).classList.add("hidden");
+        document.getElementById(`${prefix}_legacy_fields`).classList.remove("hidden");
+      }
+    }
+
+    async function loadTenantConfigs() {
+      const res = await fetch("/api/tenants");
+      const data = await res.json();
+      populateTenantForm("a", data.TENANT_A || {});
+      populateTenantForm("b", data.TENANT_B || {});
+    }
+
+    function populateTenantForm(prefix, cfg) {
+      document.getElementById(`${prefix}_tenant_name`).value = cfg.tenant_name || "";
+      document.getElementById(`${prefix}_auth_mode`).value = cfg.auth_mode || "legacy";
+      document.getElementById(`${prefix}_use_mock_demo`).checked = Boolean(cfg.use_mock_demo);
+      document.getElementById(`${prefix}_client_id`).value = cfg.client_id || "";
+      document.getElementById(`${prefix}_vanity_domain`).value = cfg.vanity_domain || "";
+      document.getElementById(`${prefix}_cloud`).value = cfg.cloud || "production";
+      document.getElementById(`${prefix}_username`).value = cfg.username || "";
+      document.getElementById(`${prefix}_legacy_cloud`).value = cfg.legacy_cloud || "zscaler";
+      toggleAuthFields(prefix);
+    }
+
+    function openConnectionModal() {
+      loadTenantConfigs();
+      document.getElementById("connectionModal").classList.remove("hidden");
+    }
+
+    function closeConnectionModal() {
+      document.getElementById("connectionModal").classList.add("hidden");
+    }
+
+    async function saveTenantConfig(slot, prefix) {
+      const statusEl = document.getElementById(`${prefix}_status_msg`);
+      statusEl.textContent = "Testing & encrypting...";
+      statusEl.className = "text-[11px] font-semibold text-sky-700";
+
+      const payload = {
+        tenant_slot: slot,
+        tenant_name: document.getElementById(`${prefix}_tenant_name`).value,
+        auth_mode: document.getElementById(`${prefix}_auth_mode`).value,
+        use_mock_demo: document.getElementById(`${prefix}_use_mock_demo`).checked,
+        client_id: document.getElementById(`${prefix}_client_id`).value,
+        client_secret: document.getElementById(`${prefix}_client_secret`).value,
+        vanity_domain: document.getElementById(`${prefix}_vanity_domain`).value,
+        cloud: document.getElementById(`${prefix}_cloud`).value,
+        username: document.getElementById(`${prefix}_username`).value,
+        password: document.getElementById(`${prefix}_password`).value,
+        api_key: document.getElementById(`${prefix}_api_key`).value,
+        legacy_cloud: document.getElementById(`${prefix}_legacy_cloud`).value,
+      };
+
+      const res = await fetch("/api/tenants/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await res.json();
+      if (result.connected) {
+        statusEl.textContent = "✅ " + result.message;
+        statusEl.className = "text-[11px] font-semibold text-emerald-700";
+      } else {
+        statusEl.textContent = "⚠️ Saved, but auth failed: " + result.message;
+        statusEl.className = "text-[11px] font-semibold text-rose-700";
+      }
+    }
+
+    // =========================================================================
+    // PRE-FLIGHT & TOPOLOGICAL EXECUTION MODAL LOGIC
+    // =========================================================================
+    async function openPreflightModal() {
+      document.getElementById("preflightModal").classList.remove("hidden");
+      document.getElementById("executionResultSection").classList.add("hidden");
+      document.getElementById("btnExecuteConfirm").disabled = false;
+
+      const policy = document.getElementById("identityPolicySelect").value;
+      const res = await fetch("/api/remediate/preflight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          selected_diff_ids: Array.from(selectedDiffIds),
+          missing_identity_policy: policy,
+        }),
+      });
+      const pf = await res.json();
+
+      // Render warnings
+      const warnBox = document.getElementById("preflightWarningsBox");
+      let warnHtml = "";
+
+      if (pf.missing_object_dependencies && pf.missing_object_dependencies.length > 0) {
+        pf.missing_object_dependencies.forEach((dep) => {
+          const autoAddBtn = dep.suggested_diff_id
+            ? `<button onclick="autoIncludeDependency('${escapeHtml(dep.suggested_diff_id)}')" class="ml-2 px-2 py-0.5 rounded bg-rose-700 text-white font-semibold hover:bg-rose-600">+ Auto-Select '${escapeHtml(dep.missing_dependency_name)}'</button>`
+            : "";
+          warnHtml += `
+            <div class="p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-900 flex items-center justify-between">
+              <span>❌ <strong>Unselected Tier 1/2 Dependency:</strong> '${escapeHtml(dep.object_name)}' requires ${escapeHtml(dep.missing_dependency_resource)} <strong>'${escapeHtml(dep.missing_dependency_name)}'</strong>.</span>
+              ${autoAddBtn}
+            </div>
+          `;
+        });
+      }
+
+      if (pf.identity_warnings && pf.identity_warnings.length > 0) {
+        pf.identity_warnings.forEach((iw) => {
+          warnHtml += `
+            <div class="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900">
+              ⚠️ <strong>SCIM Identity Pre-Flight Alert:</strong> '${escapeHtml(iw.object_name)}' references missing ${escapeHtml(iw.target_resource)} <strong>'${escapeHtml(iw.missing_identity_name)}'</strong> &rarr; <em>${escapeHtml(iw.resolution)}</em>
+            </div>
+          `;
+        });
+      }
+
+      if (pf.predefined_safeguards && pf.predefined_safeguards.length > 0) {
+        pf.predefined_safeguards.forEach((ps) => {
+          warnHtml += `
+            <div class="p-2.5 rounded-lg bg-purple-50 border border-purple-200 text-purple-900">
+              🛡️ <strong>Predefined Safeguard:</strong> '${escapeHtml(ps.object_name)}' &mdash; ${escapeHtml(ps.reason)}
+            </div>
+          `;
+        });
+      }
+
+      warnBox.innerHTML = warnHtml;
+
+      // Render execution steps
+      const planBody = document.getElementById("preflightPlanBody");
+      planBody.innerHTML = (pf.execution_plan || [])
+        .map(
+          (step) => `
+          <tr>
+            <td class="py-2 px-3 font-bold text-slate-600">#${step.step}</td>
+            <td class="py-2 px-3 font-semibold text-sky-900">${escapeHtml(step.phase)}</td>
+            <td class="py-2 px-3">${escapeHtml(step.resource_label)}</td>
+            <td class="py-2 px-3 font-bold">${escapeHtml(step.object_name)}</td>
+            <td class="py-2 px-3 font-semibold text-emerald-700">${escapeHtml(step.operation)}</td>
+            <td class="py-2 px-3">${step.order ? `Order ${step.order} (Rank ${step.rank ?? 7})` : "—"}</td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    function autoIncludeDependency(diffId) {
+      selectedDiffIds.add(diffId);
+      updateSelectedCounter();
+      renderTable();
+      openPreflightModal();
+    }
+
+    function closePreflightModal() {
+      document.getElementById("preflightModal").classList.add("hidden");
+    }
+
+    async function executeRemediation() {
+      const btn = document.getElementById("btnExecuteConfirm");
+      btn.disabled = true;
+      btn.textContent = "⏳ Executing Topological Sync...";
+
+      const policy = document.getElementById("identityPolicySelect").value;
+      const autoActivate = document.getElementById("autoActivateCheckbox").checked;
+
+      const res = await fetch("/api/remediate/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          selected_diff_ids: Array.from(selectedDiffIds),
+          missing_identity_policy: policy,
+          auto_activate: autoActivate,
+        }),
+      });
+
+      const data = await res.json();
+      btn.textContent = "✅ Remediation Complete";
+
+      const logSection = document.getElementById("executionResultSection");
+      const logBody = document.getElementById("executionLogBody");
+      logSection.classList.remove("hidden");
+
+      logBody.innerHTML = (data.execution.audit_log || [])
+        .map(
+          (entry) => `
+          <tr>
+            <td class="py-2 px-3 font-semibold">${escapeHtml(entry.tier)}</td>
+            <td class="py-2 px-3">${escapeHtml(entry.resource)}</td>
+            <td class="py-2 px-3 font-bold">${escapeHtml(entry.object_name)}</td>
+            <td class="py-2 px-3">${escapeHtml(entry.action)}</td>
+            <td class="py-2 px-3 font-bold ${entry.status === "SUCCESS" ? "text-emerald-700" : "text-amber-700"}">${escapeHtml(entry.status)}</td>
+            <td class="py-2 px-3 text-slate-600">${escapeHtml(entry.details)}</td>
+          </tr>
+        `
+        )
+        .join("");
+
+      // Refresh main comparison matrix with updated state
+      comparisonData = data.updated_comparison;
+      selectedDiffIds.clear();
+      updateSelectedCounter();
+      updateDashboardHeader();
+      renderTable();
+    }
+
+    window.addEventListener("DOMContentLoaded", initStudio);
+  </script>
+</body>
+</html>

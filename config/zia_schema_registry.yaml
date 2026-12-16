@@ -1,0 +1,437 @@
+# ============================================================================
+# Declarative ZIA Schema Registry
+# Drives Extraction, ID-to-Name Normalization, Diffing, and Topological Sync
+# ============================================================================
+version: "1.0"
+
+global_ignore_fields:
+  - id
+  - lastModifiedTime
+  - lastModifiedBy
+  - createdBy
+  - creationTime
+  - isNameL10nTag
+  - nameL10nTag
+  - defaultRule
+  - predefined
+  - accessControl
+
+resources:
+  # ==========================================================================
+  # TIER 0: Read-Only Identity Context (Used to map Tenant A -> Tenant B IDs)
+  # ==========================================================================
+  departments:
+    label: "Identity: Departments"
+    category: "Identity (Read-Only)"
+    tier: 0
+    read_only: true
+    ordered: false
+    match_key: "name"
+    sdk_service: "user_management"
+    list_method: "list_departments"
+    rest_endpoint: "/departments"
+    ignore_fields: []
+    reference_fields: {}
+
+  groups:
+    label: "Identity: User Groups"
+    category: "Identity (Read-Only)"
+    tier: 0
+    read_only: true
+    ordered: false
+    match_key: "name"
+    sdk_service: "user_management"
+    list_method: "list_groups"
+    rest_endpoint: "/groups"
+    ignore_fields: []
+    reference_fields: {}
+
+  users:
+    label: "Identity: Users"
+    category: "Identity (Read-Only)"
+    tier: 0
+    read_only: true
+    ordered: false
+    match_key: "email"
+    fallback_match_key: "name"
+    sdk_service: "user_management"
+    list_method: "list_users"
+    rest_endpoint: "/users"
+    ignore_fields:
+      - password
+      - tempAuthEmail
+    reference_fields:
+      groups:
+        target_resource: "groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+      department:
+        target_resource: "departments"
+        match_key: "name"
+        format: "id_name_dict"
+
+  # ==========================================================================
+  # TIER 1: Foundational Objects (Locations, URL Categories, DLP Dicts, FW)
+  # ==========================================================================
+  locations:
+    label: "Locations & Sub-locations"
+    category: "Locations"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "name"
+    sdk_service: "locations"
+    list_method: "list_locations"
+    create_method: "add_location"
+    update_method: "update_location"
+    delete_method: "delete_location"
+    rest_endpoint: "/locations"
+    ignore_fields:
+      - vpnCredentials
+      - staticLocationGroups
+      - dynamiclocationGroups
+    reference_fields:
+      parentId:
+        target_resource: "locations"
+        match_key: "name"
+        format: "scalar_id"
+
+  url_categories:
+    label: "URL Categories (Custom & Predefined)"
+    category: "URL Lists"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "configuredName"
+    fallback_match_key: "id"
+    predefined_flag_field: "customCategory"
+    predefined_when_value: false
+    sdk_service: "url_categories"
+    list_method: "list_categories"
+    create_method: "add_url_category"
+    update_method: "update_url_category"
+    delete_method: "delete_url_category"
+    rest_endpoint: "/urlCategories"
+    ignore_fields:
+      - customUrlsCount
+      - urlsRetainingParentCategoryCount
+      - customIpRangesCount
+      - ipRangesRetainingParentCategoryCount
+      - val
+      - editable
+    reference_fields:
+      scopes:
+        target_resource: "locations"
+        match_key: "name"
+        format: "scope_entities"
+
+  dlp_dictionaries:
+    label: "DLP Dictionaries (Custom & Predefined)"
+    category: "DLP"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "name"
+    predefined_flag_field: "custom"
+    predefined_when_value: false
+    sdk_service: "dlp"
+    list_method: "list_dicts"
+    create_method: "add_dict"
+    update_method: "update_dict"
+    delete_method: "delete_dict"
+    rest_endpoint: "/dlpDictionaries"
+    ignore_fields:
+      - dictTemplateId
+    reference_fields: {}
+
+  ip_source_groups:
+    label: "Firewall: IP Source Groups"
+    category: "Firewall Objects"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "name"
+    sdk_service: "firewall"
+    list_method: "list_ip_source_groups"
+    create_method: "add_ip_source_group"
+    update_method: "update_ip_source_group"
+    delete_method: "delete_ip_source_group"
+    rest_endpoint: "/ipSourceGroups"
+    ignore_fields:
+      - isNonEditable
+    reference_fields: {}
+
+  ip_destination_groups:
+    label: "Firewall: IP Destination Groups"
+    category: "Firewall Objects"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "name"
+    sdk_service: "firewall"
+    list_method: "list_ip_destination_groups"
+    create_method: "add_ip_destination_group"
+    update_method: "update_ip_destination_group"
+    delete_method: "delete_ip_destination_group"
+    rest_endpoint: "/ipDestinationGroups"
+    ignore_fields:
+      - isNonEditable
+    reference_fields: {}
+
+  network_services:
+    label: "Firewall: Network Services"
+    category: "Firewall Objects"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "name"
+    predefined_flag_field: "type"
+    predefined_when_value: "STANDARD"
+    sdk_service: "firewall"
+    list_method: "list_network_services"
+    create_method: "add_network_service"
+    update_method: "update_network_service"
+    delete_method: "delete_network_service"
+    rest_endpoint: "/networkServices"
+    ignore_fields: []
+    reference_fields: {}
+
+  network_app_groups:
+    label: "Firewall: Network Application Groups"
+    category: "Firewall Objects"
+    tier: 1
+    read_only: false
+    ordered: false
+    match_key: "name"
+    sdk_service: "firewall"
+    list_method: "list_network_app_groups"
+    create_method: "add_network_app_group"
+    update_method: "update_network_app_group"
+    delete_method: "delete_network_app_group"
+    rest_endpoint: "/networkApplicationGroups"
+    ignore_fields: []
+    reference_fields: {}
+
+  # ==========================================================================
+  # TIER 2: Composite Groups & Engines (Depend on Tier 1 Objects)
+  # ==========================================================================
+  dlp_engines:
+    label: "DLP Engines"
+    category: "DLP"
+    tier: 2
+    read_only: false
+    ordered: false
+    match_key: "name"
+    predefined_flag_field: "customDlpEngine"
+    predefined_when_value: false
+    sdk_service: "dlp"
+    list_method: "list_engines"
+    create_method: "add_engine"
+    update_method: "update_engine"
+    delete_method: "delete_engine"
+    rest_endpoint: "/dlpEngines"
+    ignore_fields: []
+    reference_fields:
+      engineExpression:
+        target_resource: "dlp_dictionaries"
+        match_key: "name"
+        format: "dlp_engine_expression"
+
+  network_service_groups:
+    label: "Firewall: Network Service Groups"
+    category: "Firewall Objects"
+    tier: 2
+    read_only: false
+    ordered: false
+    match_key: "name"
+    sdk_service: "firewall"
+    list_method: "list_network_service_groups"
+    create_method: "add_network_service_group"
+    update_method: "update_network_service_group"
+    delete_method: "delete_network_service_group"
+    rest_endpoint: "/networkServiceGroups"
+    ignore_fields: []
+    reference_fields:
+      services:
+        target_resource: "network_services"
+        match_key: "name"
+        format: "id_name_dict_list"
+
+  # ==========================================================================
+  # TIER 3: Policy Rules (Ordered + Rank-Preserved, Depend on Tiers 0, 1, 2)
+  # ==========================================================================
+  url_filtering_rules:
+    label: "Policy: URL Filtering Rules"
+    category: "Rules"
+    tier: 3
+    read_only: false
+    ordered: true
+    match_key: "name"
+    sdk_service: "url_filtering"
+    list_method: "list_rules"
+    create_method: "add_rule"
+    update_method: "update_rule"
+    delete_method: "delete_rule"
+    rest_endpoint: "/urlFilteringRules"
+    ignore_fields: []
+    reference_fields:
+      locations:
+        target_resource: "locations"
+        match_key: "name"
+        format: "id_name_dict_list"
+      groups:
+        target_resource: "groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      departments:
+        target_resource: "departments"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      users:
+        target_resource: "users"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      urlCategories:
+        target_resource: "url_categories"
+        match_key: "configuredName"
+        format: "string_or_id_list"
+
+  firewall_rules:
+    label: "Policy: Cloud Firewall Filtering Rules"
+    category: "Rules"
+    tier: 3
+    read_only: false
+    ordered: true
+    match_key: "name"
+    sdk_service: "firewall"
+    list_method: "list_rules"
+    create_method: "add_rule"
+    update_method: "update_rule"
+    delete_method: "delete_rule"
+    rest_endpoint: "/firewallFilteringRules"
+    ignore_fields: []
+    reference_fields:
+      locations:
+        target_resource: "locations"
+        match_key: "name"
+        format: "id_name_dict_list"
+      groups:
+        target_resource: "groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      departments:
+        target_resource: "departments"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      users:
+        target_resource: "users"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      srcIpGroups:
+        target_resource: "ip_source_groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+      destIpGroups:
+        target_resource: "ip_destination_groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+      nwServices:
+        target_resource: "network_services"
+        match_key: "name"
+        format: "id_name_dict_list"
+      nwServiceGroups:
+        target_resource: "network_service_groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+      nwApplicationGroups:
+        target_resource: "network_app_groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+
+  dlp_web_rules:
+    label: "Policy: DLP Web Rules"
+    category: "Rules"
+    tier: 3
+    read_only: false
+    ordered: true
+    match_key: "name"
+    sdk_service: "dlp"
+    list_method: "list_rules"
+    create_method: "add_rule"
+    update_method: "update_rule"
+    delete_method: "delete_rule"
+    rest_endpoint: "/webDlpRules"
+    ignore_fields: []
+    reference_fields:
+      locations:
+        target_resource: "locations"
+        match_key: "name"
+        format: "id_name_dict_list"
+      groups:
+        target_resource: "groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      departments:
+        target_resource: "departments"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      users:
+        target_resource: "users"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      urlCategories:
+        target_resource: "url_categories"
+        match_key: "configuredName"
+        format: "id_name_dict_list"
+      dlpEngines:
+        target_resource: "dlp_engines"
+        match_key: "name"
+        format: "id_name_dict_list"
+
+  ssl_inspection_rules:
+    label: "Policy: SSL Inspection Rules"
+    category: "Rules"
+    tier: 3
+    read_only: false
+    ordered: true
+    match_key: "name"
+    sdk_service: "ssl_inspection"
+    list_method: "list_rules"
+    create_method: "add_rule"
+    update_method: "update_rule"
+    delete_method: "delete_rule"
+    rest_endpoint: "/sslInspectionRules"
+    ignore_fields: []
+    reference_fields:
+      locations:
+        target_resource: "locations"
+        match_key: "name"
+        format: "id_name_dict_list"
+      groups:
+        target_resource: "groups"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      departments:
+        target_resource: "departments"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      users:
+        target_resource: "users"
+        match_key: "name"
+        format: "id_name_dict_list"
+        is_identity: true
+      urlCategories:
+        target_resource: "url_categories"
+        match_key: "configuredName"
+        format: "string_or_id_list"

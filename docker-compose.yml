@@ -1,0 +1,22 @@
+version: "3.9"
+
+services:
+  zia-diff-studio:
+    container_name: zs-zia-diff-studio
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./exports:/app/exports
+      - ./config:/app/config
+    environment:
+      - STUDIO_DB_PATH=/app/data/credentials.db
+      - STUDIO_KEY_PATH=/app/data/.master.key
+      - STUDIO_REGISTRY_PATH=/app/config/zia_schema_registry.yaml
+      - STUDIO_EXPORT_DIR=/app/exports
+    restart: unless-stopped
